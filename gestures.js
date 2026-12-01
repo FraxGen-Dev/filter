@@ -1,9 +1,9 @@
 // 영상 제스처.
 // - 영상 위로 스와이프 / 유튜브 전체화면 버튼 → 전체화면 (앱이 화면을 가로로 돌린다)
 // - 전체화면에서 아래로 스와이프 → 나가기
-// - 양옆 두 번 탭 → 10초 뒤로 / 앞으로
+// (두 번 탭 ±10초 · 자막 버튼은 유튜브 기본 기능을 그대로 쓴다)
 (() => {
-  const SEEK = 10, DOUBLE_MS = 300, SWIPE_PX = 60;
+  const SWIPE_PX = 60;
   const html = document.documentElement;
 
   const style = document.createElement('style');
@@ -23,7 +23,7 @@
       width: 100% !important; height: 100% !important; object-fit: contain !important; }`;
   html.appendChild(style);
 
-  let box = null, start = null, lastTap = 0, lastX = 0;
+  let box = null, start = null;
   const isFs = () => html.classList.contains('ytfs');
   const playerOf = (v) => v.closest('.html5-video-player') || v.parentElement;
   const native = (on) => {
@@ -85,18 +85,6 @@
   };
   const stop = (e) => { e.preventDefault(); e.stopImmediatePropagation(); };
 
-  const toast = (v, text, side) => {
-    const d = document.createElement('div');
-    d.textContent = text;
-    Object.assign(d.style, {
-      position: 'absolute', zIndex: 2147483647, top: '50%', transform: 'translateY(-50%)',
-      [side]: '24px', padding: '8px 14px', borderRadius: '20px', background: 'rgba(0,0,0,.7)',
-      color: '#fff', font: '600 15px -apple-system', pointerEvents: 'none', transition: 'opacity .4s',
-    });
-    playerOf(v).appendChild(d);
-    setTimeout(() => (d.style.opacity = '0'), 400);
-    setTimeout(() => d.remove(), 800);
-  };
 
   document.addEventListener('touchstart', (e) => {
     const t = e.touches[0];
@@ -116,28 +104,13 @@
     if (!start) return;
     const hit = hitVideo(start.x, start.y);
     if (!hit) return;
-    const { v, r } = hit, t = e.changedTouches[0];
+    const { v } = hit, t = e.changedTouches[0];
     const dx = t.clientX - start.x, dy = t.clientY - start.y;
 
     if (Math.abs(dy) > SWIPE_PX && Math.abs(dy) > Math.abs(dx)) {
       if (dy < 0 && !isFs()) { stop(e); enter(v); }
       else if (dy > 0 && isFs()) { stop(e); exit(); }
       return;
-    }
-    if (Math.abs(dx) > 10 || Math.abs(dy) > 10) return;
-
-    const now = Date.now();
-    if (now - lastTap < DOUBLE_MS && Math.abs(t.clientX - lastX) < 60) {
-      const rel = (t.clientX - r.left) / r.width;
-      if (rel < 0.4 || rel > 0.6) {
-        stop(e);
-        const back = rel < 0.4;
-        v.currentTime = Math.max(0, Math.min(v.duration || 1e9, v.currentTime + (back ? -SEEK : SEEK)));
-        toast(v, back ? '« 10초' : '10초 »', back ? 'left' : 'right');
-      }
-      lastTap = 0;
-    } else {
-      lastTap = now; lastX = t.clientX;
     }
   }, { capture: true, passive: false });
 })();
