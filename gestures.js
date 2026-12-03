@@ -1,6 +1,7 @@
 // 영상 제스처.
 // - 영상 위로 스와이프 / 유튜브 전체화면 버튼 → 전체화면 (앱이 화면을 가로로 돌린다)
 // - 전체화면에서 아래로 스와이프 → 나가기
+// - 일반 화면에서 영상을 아래로 스와이프 → 오른쪽 아래 작은 플레이어 (앱이 지원할 때만)
 // (두 번 탭 ±10초 · 자막 버튼은 유튜브 기본 기능을 그대로 쓴다)
 (() => {
   const SWIPE_PX = 60;
@@ -30,6 +31,17 @@
   const playerOf = (v) => v.closest('.html5-video-player') || v.parentElement;
   const native = (on) => {
     try { window.webkit.messageHandlers.native.postMessage({ type: 'fullscreen', on }); } catch {}
+  };
+  // 작은 플레이어는 앱(빌드 3~)이 지원할 때만. 예전 앱에서는 아무것도 안 한다.
+  const canMini = () => !!(window.__ingkmNative && window.__ingkmNative.mini) && location.pathname === '/watch';
+  const toMini = (v) => {
+    const id = new URLSearchParams(location.search).get('v');
+    if (!id) return false;
+    try {
+      window.webkit.messageHandlers.native.postMessage({ type: 'mini', id, t: Math.floor(v.currentTime || 0) });
+    } catch { return false; }
+    v.pause();
+    return true;
   };
 
   // 가로로 돌 때 iOS 가 페이지를 확대해 버리지 않도록, 전체화면 동안 배율을 1로 고정
@@ -99,7 +111,7 @@
     if (e.touches.length > 1) { if (isFs()) e.preventDefault(); return; }
     const t = e.touches[0];
     const dx = t.clientX - start.x, dy = t.clientY - start.y;
-    if (Math.abs(dy) > 8 && Math.abs(dy) > Math.abs(dx) && (isFs() || dy < 0)) e.preventDefault();
+    if (Math.abs(dy) > 8 && Math.abs(dy) > Math.abs(dx) && (isFs() || dy < 0 || canMini())) e.preventDefault();
   }, { capture: true, passive: false });
 
   document.addEventListener('touchend', (e) => {
@@ -112,6 +124,7 @@
     if (Math.abs(dy) > SWIPE_PX && Math.abs(dy) > Math.abs(dx)) {
       if (dy < 0 && !isFs()) { stop(e); enter(v); }
       else if (dy > 0 && isFs()) { stop(e); exit(); }
+      else if (dy > 0 && canMini()) { stop(e); toMini(v); }
       return;
     }
   }, { capture: true, passive: false });
