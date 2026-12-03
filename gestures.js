@@ -8,7 +8,9 @@
 
   const style = document.createElement('style');
   style.textContent = `
+    html, body { touch-action: manipulation !important; }
     html.ytfs, html.ytfs body { overflow: hidden !important; }
+    html.ytfs bottom-sheet-container { z-index: 2147483647 !important; }
     html.ytfs #header-bar, html.ytfs .mobile-topbar-header-background { display: none !important; }
     html.ytfs .ytfs-box { position: fixed !important; top: 0 !important; left: 0 !important;
       margin: 0 !important; padding: 0 !important; z-index: 2147483646 !important; background: #000 !important;
