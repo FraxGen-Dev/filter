@@ -2,9 +2,10 @@
 // - 영상 위로 스와이프 / 유튜브 전체화면 버튼 → 전체화면 (앱이 화면을 가로로 돌린다)
 // - 전체화면에서 아래로 스와이프 → 나가기
 // - 일반 화면에서 영상을 아래로 스와이프 → 오른쪽 아래 작은 플레이어 (앱이 지원할 때만)
-// (두 번 탭 ±10초 · 자막 버튼은 유튜브 기본 기능을 그대로 쓴다)
+// - 양옆 두 번 탭 → 10초 뒤로 / 앞으로
+// - 전체화면에서 두 손가락으로 배율 조정 가능
 (() => {
-  const SWIPE_PX = 60;
+  const SEEK = 10, DOUBLE_MS = 300, SWIPE_PX = 60;
   const html = document.documentElement;
 
   const style = document.createElement('style');
@@ -23,10 +24,12 @@
       margin: 0 !important; padding: 0 !important; }
     html.ytfs .ytfs-box #player-thumbnail-overlay { display: none !important; }
     html.ytfs .ytfs-box video { position: absolute !important; top: 0 !important; left: 0 !important;
-      width: 100% !important; height: 100% !important; object-fit: contain !important; }`;
+      width: 100% !important; height: 100% !important; object-fit: contain !important;
+      transform: none !important; }
+    html.ytfs .ytfs-box .html5-video-container { transform: none !important; }`;
   html.appendChild(style);
 
-  let box = null, start = null;
+  let box = null, start = null, lastTap = 0, lastX = 0;
   const isFs = () => html.classList.contains('ytfs');
   const playerOf = (v) => v.closest('.html5-video-player') || v.parentElement;
   const native = (on) => {
@@ -44,14 +47,14 @@
     return true;
   };
 
-  // 가로로 돌 때 iOS 가 페이지를 확대해 버리지 않도록, 전체화면 동안 배율을 1로 고정
+  // 전체화면 동안 배율 기준을 1로 (작아지지는 않게). 확대는 두 손가락으로 사용자가 조정할 수 있다.
   let savedViewport = null;
   const lockZoom = (on) => {
     let m = document.querySelector('meta[name="viewport"]');
     if (!m) { m = document.createElement('meta'); m.name = 'viewport'; document.head.appendChild(m); }
     if (on) {
       if (savedViewport === null) savedViewport = m.content;
-      m.content = 'width=device-width, initial-scale=1, minimum-scale=1, maximum-scale=1, user-scalable=no';
+      m.content = 'width=device-width, initial-scale=1, minimum-scale=1';
     } else if (savedViewport !== null) {
       m.content = savedViewport;
       savedViewport = null;
@@ -99,6 +102,18 @@
   };
   const stop = (e) => { e.preventDefault(); e.stopImmediatePropagation(); };
 
+  const toast = (v, text, side) => {
+    const d = document.createElement('div');
+    d.textContent = text;
+    Object.assign(d.style, {
+      position: 'absolute', zIndex: 2147483647, top: '50%', transform: 'translateY(-50%)',
+      [side]: '24px', padding: '8px 14px', borderRadius: '20px', background: 'rgba(0,0,0,.7)',
+      color: '#fff', font: '600 15px -apple-system', pointerEvents: 'none', transition: 'opacity .4s',
+    });
+    playerOf(v).appendChild(d);
+    setTimeout(() => (d.style.opacity = '0'), 400);
+    setTimeout(() => d.remove(), 800);
+  };
 
   document.addEventListener('touchstart', (e) => {
     const t = e.touches[0];
@@ -108,7 +123,7 @@
   // 영상 위에서 위로 끌 때(또는 전체화면에서 끌 때) 페이지가 같이 스크롤·확대되지 않게
   document.addEventListener('touchmove', (e) => {
     if (!start) return;
-    if (e.touches.length > 1) { if (isFs()) e.preventDefault(); return; }
+    if (e.touches.length > 1) return;  // 두 손가락(배율 조정)은 막지 않는다
     const t = e.touches[0];
     const dx = t.clientX - start.x, dy = t.clientY - start.y;
     if (Math.abs(dy) > 8 && Math.abs(dy) > Math.abs(dx) && (isFs() || dy < 0 || canMini())) e.preventDefault();
@@ -126,6 +141,23 @@
       else if (dy > 0 && isFs()) { stop(e); exit(); }
       else if (dy > 0 && canMini()) { stop(e); toMini(v); }
       return;
+    }
+    if (Math.abs(dx) > 10 || Math.abs(dy) > 10) return;
+
+    // 두 번 탭 → 왼쪽 -10초 / 오른쪽 +10초 (가운데는 유튜브 기본 동작)
+    const now = Date.now();
+    if (now - lastTap < DOUBLE_MS && Math.abs(t.clientX - lastX) < 60) {
+      const r = (isFs() ? box : v).getBoundingClientRect();
+      const rel = (t.clientX - r.left) / r.width;
+      if (rel < 0.4 || rel > 0.6) {
+        stop(e);
+        const back = rel < 0.4;
+        v.currentTime = Math.max(0, Math.min(v.duration || 1e9, v.currentTime + (back ? -SEEK : SEEK)));
+        toast(v, back ? '« 10초' : '10초 »', back ? 'left' : 'right');
+      }
+      lastTap = 0;
+    } else {
+      lastTap = now; lastX = t.clientX;
     }
   }, { capture: true, passive: false });
 })();
